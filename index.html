@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10251f">
+  <meta name="description" content="Find the Qibla direction using your location and an interactive map. No magnetic compass required.">
+  <title>Qibla Finder | محدد القبلة</title>
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="preconnect" href="https://tile.openstreetmap.org">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    :root { color-scheme: dark; --bg:#0b1714; --panel:#12231e; --panel2:#1a3028; --line:#29483c; --text:#f2f6f2; --muted:#b2c4ba; --accent:#d7b66b; --green:#8fc7a4; --danger:#ffb4a9; }
+    * { box-sizing:border-box; }
+    html, body { margin:0; min-height:100%; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif; }
+    body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+    .app { width:min(100%,780px); margin:0 auto; padding:18px 15px 28px; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+    .brand { display:flex; align-items:center; gap:11px; min-width:0; }
+    .logo { width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#d7b66b,#8c7138);color:#17221b;font-size:23px;font-weight:800; }
+    h1 { margin:0; font-size:clamp(19px,4vw,25px); letter-spacing:.1px; }
+    .subtitle { color:var(--muted); font-size:12px; margin-top:2px; }
+    select, button { font:inherit; }
+    .lang { background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:12px; padding:9px 11px; }
+    .hero { background:linear-gradient(135deg,#17352a,#10231d); border:1px solid var(--line); border-radius:20px; padding:18px; margin-bottom:13px; }
+    .hero h2 { margin:0 0 7px; font-size:19px; }
+    .hero p { margin:0; color:var(--muted); line-height:1.55; font-size:14px; }
+    .actions { display:flex; gap:9px; flex-wrap:wrap; margin-top:15px; }
+    button { border:0; border-radius:13px; padding:12px 15px; font-weight:700; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:wait; }
+    .primary { background:var(--accent); color:#172019; flex:1 1 190px; }
+    .secondary { background:var(--panel2); border:1px solid var(--line); color:var(--text); }
+    .status { min-height:22px; margin:10px 2px 12px; color:var(--muted); font-size:13px; line-height:1.45; }
+    .status.error { color:var(--danger); }
+    .stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+    .stat { background:var(--panel); border:1px solid var(--line); border-radius:15px; padding:12px 14px; }
+    .stat-label { color:var(--muted); font-size:12px; }
+    .stat-value { font-size:21px; font-weight:800; margin-top:4px; }
+    .map-wrap { border:1px solid var(--line); border-radius:19px; overflow:hidden; background:#dce5df; }
+    #map { height:min(55vh,470px); min-height:320px; width:100%; }
+    .map-caption { background:var(--panel); padding:10px 13px; color:var(--muted); font-size:12px; line-height:1.5; }
+    .below { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+    .info { background:var(--panel); border:1px solid var(--line); border-radius:15px; padding:13px; }
+    .info strong { display:block; margin-bottom:5px; font-size:13px; }
+    .info span { color:var(--muted); font-size:12px; line-height:1.5; }
+    .notice { margin-top:13px; padding:13px 14px; border-radius:14px; background:#2b281d; border:1px solid #625536; color:#eadfbe; font-size:12px; line-height:1.6; }
+    footer { margin-top:16px; text-align:center; color:#83978d; font-size:11px; line-height:1.6; }
+    .qibla-arrow { width:34px;height:34px; display:grid;place-items:center; transform-origin:center; filter:drop-shadow(0 2px 3px #17231d99); }
+    .qibla-arrow svg { width:34px;height:34px; overflow:visible; }
+    .leaflet-control-attribution { font-size:10px !important; }
+    [dir="rtl"] .brand { flex-direction:row; }
+    [dir="rtl"] .hero, [dir="rtl"] .info, [dir="rtl"] .notice, [dir="rtl"] .map-caption { text-align:right; }
+    @media (max-width:420px) { .app{padding-left:11px;padding-right:11px}.hero{padding:15px}.below{grid-template-columns:1fr}.stat-value{font-size:19px}#map{min-height:300px} }
+  </style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">۞</div>
+      <div><h1>Qibla Finder <span style="color:var(--accent)">| محدد القبلة</span></h1><div class="subtitle" data-i18n="tagline">A map-based Qibla guide — no compass sensor needed</div></div>
+    </div>
+    <select class="lang" id="language" aria-label="Language">
+      <option value="en">English</option><option value="ar">العربية</option>
+    </select>
+  </header>
+
+  <section class="hero">
+    <h2 data-i18n="headline">Find the Qibla from where you are</h2>
+    <p data-i18n="intro">We use your GPS position to calculate the initial direction to the Kaaba, then zoom in on that direction on the map.</p>
+    <div class="actions">
+      <button class="primary" id="locateBtn" data-i18n="locate">◎ Find my Qibla</button>
+      <button class="secondary" id="resetBtn" data-i18n="reset">Reset map</button>
+    </div>
+  </section>
+
+  <div class="status" id="status" role="status" aria-live="polite" data-i18n="ready">Allow location access to calculate the Qibla direction.</div>
+
+  <section class="stats" aria-live="polite">
+    <div class="stat"><div class="stat-label" data-i18n="bearingLabel">Initial Qibla bearing</div><div class="stat-value" id="bearing">—°</div></div>
+    <div class="stat"><div class="stat-label" data-i18n="distanceLabel">Distance to Kaaba</div><div class="stat-value" id="distance">—</div></div>
+  </section>
+
+  <section class="map-wrap">
+    <div id="map" aria-label="Map showing your position and the Qibla direction"></div>
+    <div class="map-caption" data-i18n="mapCaption">The map stays north-up. The gold line shows the initial 150 m direction toward the Kaaba.</div>
+  </section>
+
+  <section class="below">
+    <div class="info"><strong data-i18n="howTitle">How to use it</strong><span data-i18n="howText">Recognize nearby streets or buildings on the map, then turn toward the direction shown by the gold line.</span></div>
+    <div class="info"><strong data-i18n="accuracyTitle">Location accuracy</strong><span id="accuracyText" data-i18n="accuracyDefault">GPS accuracy will appear after locating you.</span></div>
+  </section>
+
+  <div class="notice" data-i18n="notice">Important: without a magnetic compass or another physical reference, a map alone cannot tell which way you are facing. Use recognizable streets, buildings or landmarks to match the map to your surroundings. Zooming improves readability, not GPS accuracy.</div>
+  <footer>Map data © OpenStreetMap contributors · Qibla calculation uses the great-circle initial bearing.<br><span data-i18n="privacy">Your location is processed in this browser and is not sent to a Qibla Finder server.</span></footer>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(() => {
+  'use strict';
+  const KAABA = { lat: 21.422487, lon: 39.826206 };
+  const SEGMENT_METERS = 150;
+  const $ = id => document.getElementById(id);
+  const translations = {
+    en: {
+      tagline:'A map-based Qibla guide — no compass sensor needed', headline:'Find the Qibla from where you are',
+      intro:'We use your GPS position to calculate the initial direction to the Kaaba, then zoom in on that direction on the map.',
+      locate:'◎ Find my Qibla', locating:'Locating…', reset:'Reset map', ready:'Allow location access to calculate the Qibla direction.',
+      bearingLabel:'Initial Qibla bearing', distanceLabel:'Distance to Kaaba', mapCaption:'The map stays north-up. The gold line shows the initial 150 m direction toward the Kaaba.',
+      howTitle:'How to use it', howText:'Recognize nearby streets or buildings on the map, then turn toward the direction shown by the gold line.',
+      accuracyTitle:'Location accuracy', accuracyDefault:'GPS accuracy will appear after locating you.',
+      notice:'Important: without a magnetic compass or another physical reference, a map alone cannot tell which way you are facing. Use recognizable streets, buildings or landmarks to match the map to your surroundings. Zooming improves readability, not GPS accuracy.',
+      privacy:'Your location is processed in this browser and is not sent to a Qibla Finder server.',
+      permission:'Please allow location access in your browser.', unsupported:'Geolocation is not supported by this browser.',
+      failed:'Could not determine your location. Check GPS/location permissions and try again.',
+      accuracy:(n)=>`Estimated GPS accuracy: ±${Math.round(n)} m.`,
+      resetDone:'Map reset. Find your location to calculate the Qibla.',
+      me:'You are here', kaaba:'The Kaaba', locateError:'Location error: ',
+      errorCodes:['Unknown location error.','Location permission was denied. Enable it in browser settings.','Location request timed out. Try again outdoors.','Location information is unavailable. Check GPS.']
+    },
+    ar: {
+      tagline:'دليل للقبلة عبر الخريطة — دون الحاجة إلى مستشعر البوصلة', headline:'حدد اتجاه القبلة من مكانك',
+      intro:'نستخدم موقع GPS لحساب الاتجاه الأولي نحو الكعبة، ثم نقرّب الخريطة لإظهار هذا الاتجاه بوضوح.',
+      locate:'◎ حدد اتجاه القبلة', locating:'جارٍ تحديد الموقع…', reset:'إعادة ضبط الخريطة', ready:'اسمح بالوصول إلى موقعك لحساب اتجاه القبلة.',
+      bearingLabel:'زاوية اتجاه القبلة', distanceLabel:'المسافة إلى الكعبة', mapCaption:'الخريطة ثابتة باتجاه الشمال. يشير الخط الذهبي إلى أول 150 مترًا في اتجاه القبلة.',
+      howTitle:'كيفية الاستخدام', howText:'تعرف على الشوارع أو المباني القريبة في الخريطة، ثم اتجه نحو الاتجاه الذي يشير إليه الخط الذهبي.',
+      accuracyTitle:'دقة الموقع', accuracyDefault:'ستظهر دقة GPS بعد تحديد موقعك.',
+      notice:'تنبيه مهم: من دون بوصلة مغناطيسية أو مرجع مادي آخر، لا تستطيع الخريطة وحدها معرفة اتجاه وقوفك. استخدم الشوارع أو المباني أو المعالم المعروفة لمطابقة الخريطة مع محيطك. التقريب يحسن وضوح الاتجاه ولا يزيد دقة GPS.',
+      privacy:'تتم معالجة موقعك داخل هذا المتصفح ولا يُرسل إلى خادم خاص بالتطبيق.',
+      permission:'يرجى السماح بالوصول إلى الموقع في المتصفح.', unsupported:'المتصفح لا يدعم تحديد الموقع الجغرافي.',
+      failed:'تعذر تحديد موقعك. تحقق من GPS وأذونات الموقع ثم أعد المحاولة.',
+      accuracy:(n)=>`دقة GPS التقديرية: ±${Math.round(n)} متر.`,
+      resetDone:'تمت إعادة ضبط الخريطة. حدد موقعك لحساب اتجاه القبلة.',
+      me:'موقعك الحالي', kaaba:'الكعبة المشرفة', locateError:'خطأ في تحديد الموقع: ',
+      errorCodes:['خطأ غير معروف في تحديد الموقع.','تم رفض إذن الموقع. فعّله من إعدادات المتصفح.','انتهت مهلة تحديد الموقع. حاول مجددًا في الخارج.','معلومات الموقع غير متاحة. تحقق من GPS.']
+    }
+  };
+  let lang = (navigator.language || 'en').toLowerCase().startsWith('ar') ? 'ar' : 'en';
+  let map, userMarker, qiblaLine, globalLine, qiblaArrow, kaabaMarker, hasLocation = false;
+
+  function t(key) { return translations[lang][key]; }
+  function setStatus(message, error=false) { const el=$('status'); el.textContent=message; el.classList.toggle('error',error); }
+  function applyLanguage() {
+    document.documentElement.lang=lang;
+    document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+    $('language').value=lang;
+    document.querySelectorAll('[data-i18n]').forEach(el=>{ const key=el.dataset.i18n; if(typeof t(key)==='string') el.textContent=t(key); });
+    if (hasLocation) $('accuracyText').textContent=t('accuracy')(window.lastAccuracy || 0);
+  }
+  function rad(x){return x*Math.PI/180;} function deg(x){return x*180/Math.PI;}
+  // Initial forward azimuth of the great-circle path from the user's position to the Kaaba.
+  function initialBearing(a,b) {
+    const p1=rad(a.lat), p2=rad(b.lat), dl=rad(b.lon-a.lon);
+    const y=Math.sin(dl)*Math.cos(p2);
+    const x=Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl);
+    return (deg(Math.atan2(y,x))+360)%360;
+  }
+  // Destination point on a spherical Earth, used to draw a short local direction segment.
+  function destination(start,bearing,distance) {
+    const R=6371008.8, d=distance/R, br=rad(bearing), p1=rad(start.lat), l1=rad(start.lon);
+    const p2=Math.asin(Math.sin(p1)*Math.cos(d)+Math.cos(p1)*Math.sin(d)*Math.cos(br));
+    const l2=l1+Math.atan2(Math.sin(br)*Math.sin(d)*Math.cos(p1),Math.cos(d)-Math.sin(p1)*Math.sin(p2));
+    return {lat:deg(p2),lon:((deg(l2)+540)%360)-180};
+  }
+  // Spherical interpolation (slerp) to draw the great-circle path on the overview map.
+  function greatCirclePoints(a,b,steps=80) {
+    const p1=rad(a.lat), l1=rad(a.lon), p2=rad(b.lat), l2=rad(b.lon);
+    const v1=[Math.cos(p1)*Math.cos(l1),Math.cos(p1)*Math.sin(l1),Math.sin(p1)];
+    const v2=[Math.cos(p2)*Math.cos(l2),Math.cos(p2)*Math.sin(l2),Math.sin(p2)];
+    const dot=Math.max(-1,Math.min(1,v1[0]*v2[0]+v1[1]*v2[1]+v1[2]*v2[2]));
+    const omega=Math.acos(dot), sinOmega=Math.sin(omega), pts=[];
+    for(let i=0;i<=steps;i++){
+      const f=i/steps;
+      let x,y,z;
+      if(Math.abs(sinOmega)<1e-8){x=v1[0]*(1-f)+v2[0]*f;y=v1[1]*(1-f)+v2[1]*f;z=v1[2]*(1-f)+v2[2]*f;}
+      else {const a1=Math.sin((1-f)*omega)/sinOmega, a2=Math.sin(f*omega)/sinOmega;x=a1*v1[0]+a2*v2[0];y=a1*v1[1]+a2*v2[1];z=a1*v1[2]+a2*v2[2];}
+      const norm=Math.hypot(x,y,z); x/=norm;y/=norm;z/=norm;
+      pts.push([deg(Math.atan2(z,Math.hypot(x,y))),deg(Math.atan2(y,x))]);
+    }
+    return pts;
+  }
+  function haversine(a,b) {
+    const R=6371, p1=rad(a.lat),p2=rad(b.lat),dp=rad(b.lat-a.lat),dl=rad(b.lon-a.lon);
+    const h=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
+    return 2*R*Math.asin(Math.sqrt(h));
+  }
+  function arrowIcon(bearing) {
+    return L.divIcon({className:'', iconSize:[34,34], iconAnchor:[17,17], html:`<div class="qibla-arrow" style="transform:rotate(${bearing}deg)"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M17 2 L29 30 L17 23 L5 30 Z" fill="#d7b66b" stroke="#26372d" stroke-width="1.8" stroke-linejoin="round"/></svg></div>`});
+  }
+  function initMap() {
+    map=L.map('map',{zoomControl:true,scrollWheelZoom:true,worldCopyJump:true}).setView([20,15],2);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'}).addTo(map);
+    kaabaMarker=L.circleMarker([KAABA.lat,KAABA.lon],{radius:6,color:'#fff',weight:2,fillColor:'#1c3529',fillOpacity:1}).addTo(map).bindPopup(t('kaaba'));
+  }
+  function locate() {
+    if(!navigator.geolocation){setStatus(t('unsupported'),true);return;}
+    $('locateBtn').disabled=true; $('locateBtn').textContent=t('locating');
+    setStatus(lang==='ar'?'جارٍ طلب موقع GPS…':'Requesting your GPS location…');
+    navigator.geolocation.getCurrentPosition(position=>{
+      const p={lat:position.coords.latitude,lon:position.coords.longitude};
+      const accuracy=position.coords.accuracy || 0; window.lastAccuracy=accuracy; hasLocation=true;
+      const bearing=initialBearing({lat:p.lat,lon:p.lon},KAABA);
+      const end=destination(p,bearing,SEGMENT_METERS);
+      const km=haversine({lat:p.lat,lon:p.lon},KAABA);
+      $('bearing').textContent=`${bearing.toFixed(1)}°`;
+      $('distance').textContent=`${Math.round(km).toLocaleString()} km`;
+      $('accuracyText').textContent=t('accuracy')(accuracy);
+      if(userMarker) map.removeLayer(userMarker);
+      if(qiblaLine) map.removeLayer(qiblaLine);
+      if(globalLine) map.removeLayer(globalLine);
+      if(qiblaArrow) map.removeLayer(qiblaArrow);
+      userMarker=L.circleMarker([p.lat,p.lon],{radius:8,color:'#fff',weight:3,fillColor:'#2878d0',fillOpacity:1}).addTo(map).bindPopup(t('me'));
+      globalLine=L.polyline(greatCirclePoints(p,KAABA),{color:'#347d75',weight:3,opacity:.85,dashArray:'7 8'}).addTo(map);
+      qiblaLine=L.polyline([[p.lat,p.lon],[end.lat,end.lon]],{color:'#d7a943',weight:7,opacity:.98,lineCap:'round'}).addTo(map);
+      const arrowPoint=destination(p,bearing,SEGMENT_METERS*.72);
+      qiblaArrow=L.marker([arrowPoint.lat,arrowPoint.lon],{icon:arrowIcon(bearing),interactive:false}).addTo(map);
+      // A short local segment is deliberately emphasized; map remains north-up (no compass required).
+      // Briefly show the full route, then zoom into its initial portion near the user.
+      map.fitBounds(globalLine.getBounds().pad(0.12),{animate:true});
+      setTimeout(()=>{map.setView([p.lat,p.lon],18,{animate:true});},1400);
+      setTimeout(()=>map.invalidateSize(),250);
+      setStatus(t('accuracy')(accuracy));
+      $('locateBtn').disabled=false; $('locateBtn').textContent=t('locate');
+    },err=>{
+      const msg=t('errorCodes')[err.code] || t('failed');
+      setStatus(t('locateError')+msg,true);
+      $('locateBtn').disabled=false; $('locateBtn').textContent=t('locate');
+    },{enableHighAccuracy:true,timeout:20000,maximumAge:30000});
+  }
+  function resetMap(){
+    if(userMarker)map.removeLayer(userMarker); if(qiblaLine)map.removeLayer(qiblaLine); if(globalLine)map.removeLayer(globalLine); if(qiblaArrow)map.removeLayer(qiblaArrow);
+    userMarker=qiblaLine=globalLine=qiblaArrow=null; hasLocation=false; $('bearing').textContent='—°'; $('distance').textContent='—'; $('accuracyText').textContent=t('accuracyDefault');
+    map.setView([20,15],2); setStatus(t('resetDone'));
+  }
+  $('language').addEventListener('change',e=>{lang=e.target.value;applyLanguage();if(kaabaMarker)kaabaMarker.setPopupContent(t('kaaba'));if(userMarker)userMarker.setPopupContent(t('me'));});
+  $('locateBtn').addEventListener('click',locate); $('resetBtn').addEventListener('click',resetMap);
+  applyLanguage(); initMap();
+})();
+</script>
+</body>
+</html>
